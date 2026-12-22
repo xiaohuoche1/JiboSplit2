@@ -6,10 +6,11 @@
 static const UIWindowLevel kJBSHandleLevel = 10000001.0;
 
 @interface JBSHandleView : UIView
+- (instancetype)initWithFrame:(CGRect)frame;
 @end
 
 @implementation JBSHandleView {
-    UIView *_bar;
+    UIView *_barView;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -17,13 +18,13 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
     if (!self) return nil;
     self.backgroundColor = UIColor.clearColor;
 
-    _bar = [UIView new];
-    _bar.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.30];
-    _bar.layer.cornerRadius = 3;
-    _bar.layer.borderWidth = 1;
-    _bar.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.55].CGColor;
-    _bar.userInteractionEnabled = NO;
-    [self addSubview:_bar];
+    _barView = [UIView new];
+    _barView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.30];
+    _barView.layer.cornerRadius = 3;
+    _barView.layer.borderWidth = 1;
+    _barView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.55].CGColor;
+    _barView.userInteractionEnabled = NO;
+    [self addSubview:_barView];
     return self;
 }
 
@@ -31,7 +32,7 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width;
     CGFloat h = self.bounds.size.height;
-    _bar.frame = CGRectMake(w * 0.28, h * 0.18, w * 0.44, h * 0.64);
+    _barView.frame = CGRectMake(w * 0.28, h * 0.18, w * 0.44, h * 0.64);
 }
 
 @end
@@ -41,11 +42,18 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
 @end
 
 @interface JBSHandleController () <UIGestureRecognizerDelegate>
+- (UIWindowScene *)activeScene;
+- (void)observeSceneChanges;
+- (void)rebindSceneIfNeeded;
+- (void)handleTap:(UITapGestureRecognizer *)g;
+- (void)handlePan:(UIPanGestureRecognizer *)g;
+- (UIWindow *)panelHost;
+- (void)openPanel;
 @end
 
 @implementation JBSHandleController {
     JBSHandleWindow *_win;
-    JBSHandleView *_handle;
+    JBSHandleView *_handleView;
     JBSPanelController *_panel;
     BOOL _didOpen;
     CGPoint _startPoint;
@@ -89,16 +97,18 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
         _win.rootViewController = [UIViewController new];
         _win.hidden = NO;
 
-        _handle = [[JBSHandleView alloc] initWithFrame:CGRectZero];
-        [_win.rootViewController.view addSubview:_handle];
+        _handleView = [[JBSHandleView alloc] initWithFrame:CGRectZero];
+        [_win.rootViewController.view addSubview:_handleView];
 
-        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleTap:)];
+        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self
+                                                                             action:@selector(handleTap:)];
         tap.delegate = self;
-        [_handle addGestureRecognizer:tap];
+        [_handleView addGestureRecognizer:tap];
 
-        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
+        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self
+                                                                             action:@selector(handlePan:)];
         pan.delegate = self;
-        [_handle addGestureRecognizer:pan];
+        [_handleView addGestureRecognizer:pan];
 
         JBSLOG(@"短柄已挂上 scene=%@", scene);
     }
@@ -110,11 +120,11 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
     static BOOL observed = NO;
     if (observed) return;
     observed = YES;
-    for (NSString *name in @[UISceneDidActivateNotification,
-                              UISceneWillDeactivateNotification,
-                              UIApplicationDidBecomeActiveNotification,
-                              UIDeviceOrientationDidChangeNotification,
-                              UIApplicationDidChangeStatusBarOrientationNotification]) {
+    NSArray *names = @[UISceneDidActivateNotification,
+                       UISceneWillDeactivateNotification,
+                       UIApplicationDidBecomeActiveNotification,
+                       UIDeviceOrientationDidChangeNotification];
+    for (NSString *name in names) {
         [[NSNotificationCenter defaultCenter] addObserverForName:name object:nil
                                                           queue:[NSOperationQueue mainQueue]
                                                      usingBlock:^(NSNotification *n) {
@@ -136,7 +146,7 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
 }
 
 - (void)layout {
-    if (!_win || !_handle) return;
+    if (!_win || !_handleView) return;
     CGRect screen = _win.bounds;
     if (screen.size.width <= 0) screen = [UIScreen mainScreen].bounds;
 
@@ -152,11 +162,8 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
     int edge = JBSPrefInt(kJBShandleEdge, 0);
     if (edge == 1) x = 0;
 
-    _handle.frame = CGRectMake(x, top, w, len);
-    _handle.alpha = JBSPrefDouble(kJBShandleOpacity, 0.9);
-
-    /* 顺手把角的触摸热区放大一点，缩成 18pt 不好捏 */
-    _handle.layer.zPosition = 1;
+    _handleView.frame = CGRectMake(x, top, w, len);
+    _handleView.alpha = JBSPrefDouble(kJBShandleOpacity, 0.9);
 }
 
 #pragma mark - 手势
@@ -179,33 +186,35 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
     switch (g.state) {
     case UIGestureRecognizerStateBegan:
         _didOpen = NO;
-        _startPoint = _handle.frame.origin;
+        _startPoint = _handleView.frame.origin;
         break;
 
     case UIGestureRecognizerStateChanged: {
         /* 横向拖 = 开面板（右边缘往左拉；左边缘往右拉） */
+        CGFloat horiz = 0;
         int edge = JBSPrefInt(kJBShandleEdge, 0);
-        CGFloat horiz = (edge == 1) ? p.x : -p.x;
+        horiz = (edge == 1) ? p.x : -p.x;
         if (horiz > 34 && fabs(p.y) < 60 && !_didOpen) {
             _didOpen = YES;
             JBSLOG(@"横拖 -> 开面板");
             [self openPanel];
             break;
         }
-        CGFloat len = _handle.frame.size.height;
+        CGFloat len = _handleView.frame.size.height;
         CGFloat top = _startPoint.y + p.y;
         top = MAX(50, MIN(top, screen.size.height - len - 50));
-        _handle.frame = CGRectMake(_handle.frame.origin.x, top,
-                                   _handle.frame.size.width, _handle.frame.size.height);
+        _handleView.frame = CGRectMake(_handleView.frame.origin.x, top,
+                                       _handleView.frame.size.width, len);
         break;
     }
 
     case UIGestureRecognizerStateEnded:
     case UIGestureRecognizerStateCancelled: {
         if (_didOpen) break;
-        CGFloat len = _handle.frame.size.height;
-        if (screen.size.height <= 0) screen.size.height = 844;
-        double frac = 1.0 - ((_handle.frame.origin.y + len) / screen.size.height);
+        CGFloat len = _handleView.frame.size.height;
+        CGFloat sh = screen.size.height;
+        if (sh <= 0) sh = 844;
+        double frac = 1.0 - ((_handleView.frame.origin.y + len) / sh);
         frac = MAX(0.15, MIN(frac, 0.92));
         CFNumberRef n = CFNumberCreate(NULL, kCFNumberDoubleType, &frac);
         JBSPrefSet(kJBShandleBottom, n);
@@ -239,7 +248,10 @@ static const UIWindowLevel kJBSHandleLevel = 10000001.0;
 
     JBSPanelController *panel = [JBSPanelController new];
     _panel = panel;
+    __weak typeof(self) weakSelf = self;
     panel.launchHandler = ^(JBSAppItem *item, JBSMode mode) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
         JBSLOG(@"面板触发 launch %@ mode=%d", item.bundleID, (int)mode);
         [[JBSSession shared] launchBundle:item.bundleID mode:mode];
     };
