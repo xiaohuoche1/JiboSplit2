@@ -17,7 +17,7 @@ static CGRect JBSScreenBounds(void) {
     return b;
 }
 
-static BOOL JBSIsMainWindowCandidate(UIWindow *w, CGRect proposed) {
+static BOOL JBSIsMainWindowCandidate(CGRect proposed) {
     CGRect screen = JBSScreenBounds();
     if (proposed.size.width >= screen.size.width - 1.0 &&
         proposed.size.height >= screen.size.height - 1.0) return YES;
@@ -25,11 +25,11 @@ static BOOL JBSIsMainWindowCandidate(UIWindow *w, CGRect proposed) {
     return NO;
 }
 
-static void JBSPinWindowFrame(id self, CGRect proposed) {
+static void JBSPinWindowFrame(id self, SEL _cmd, CGRect proposed) {
     CGRect target = CGRectMake(gTarget.x, gTarget.y, gTarget.w, gTarget.h);
 
     BOOL force = gApplying;
-    if (force || (gHasTarget && JBSIsMainWindowCandidate((UIWindow *)self, proposed))) {
+    if (force || (gHasTarget && JBSIsMainWindowCandidate(proposed))) {
         if (!CGRectEqualToRect(proposed, target)) {
             BOOL prev = gApplying;
             gApplying = YES;
@@ -53,6 +53,13 @@ static void JBSSwizzleSetFrame(void) {
     JBSLOG(@"UIWindow setFrame: 已接管");
 }
 
+static void JBSForceFrame(UIWindow *w, CGRect f) {
+    BOOL prev = gApplying;
+    gApplying = YES;
+    orig_setFrame(w, @selector(setFrame:), f);
+    gApplying = prev;
+}
+
 static void JBSApplyToWindows(void) {
     if (!gHasTarget || !gHooked) return;
     CGRect screen = JBSScreenBounds();
@@ -62,29 +69,22 @@ static void JBSApplyToWindows(void) {
         for (UIWindow *w in ((UIWindowScene *)sc).windows) {
             if (w.bounds.size.width < screen.size.width - 1.0) continue;
             if (CGRectEqualToRect(w.frame, target)) continue;
-            BOOL prev = gApplying;
-            gApplying = YES;
-            orig_setFrame(w, @selector(setFrame:), target);
-            gApplying = prev;
+            JBSForceFrame(w, target);
             JBSLOG(@"已塑形窗口 %@", NSStringFromClass([w class]));
         }
     }
 }
 
 static void JBSRestoreAllWindows(void) {
-    if (!gHasTarget) return;
+    if (!gHasTarget || !gHooked) { gHasTarget = NO; return; }
     gHasTarget = NO;
     CGRect screen = JBSScreenBounds();
     CGRect full = CGRectMake(0, 0, screen.size.width, screen.size.height);
-    if (!gHooked) return;
     for (UIScene *sc in [UIApplication sharedApplication].connectedScenes) {
         if (![sc isKindOfClass:[UIWindowScene class]]) continue;
         for (UIWindow *w in ((UIWindowScene *)sc).windows) {
             if (CGRectEqualToRect(w.frame, full)) continue;
-            BOOL prev = gApplying;
-            gApplying = YES;
-            orig_setFrame(w, @selector(setFrame:), full);
-            gApplying = prev;
+            JBSForceFrame(w, full);
         }
     }
     JBSLOG(@"会话结束，窗口恢复全屏");
