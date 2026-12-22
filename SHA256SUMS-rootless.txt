@@ -1,0 +1,2 @@
+c843546aa836e4fb6883aa6de5ea5f50c5c52ae812042bcdf557dd5112af874b  build-rootless.log
+85daf554f98d699c4b08fba9e8a0270ae41d362fa95e4e9b3eea27bbbad3164c  geometry-tests.log
