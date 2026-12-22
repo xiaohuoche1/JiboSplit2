@@ -1,0 +1,3 @@
+7e1f8a355946934f91b2a820733ba7d3f479f8c7efc5f443b2becc710a0ba244  JiboSplit2-0.1.0-rootless.deb
+6a6fbbf5e2873ea7111c6229a0a4be6538fb85bf0ff8416612a99168a516fa8f  build-rootless.log
+85daf554f98d699c4b08fba9e8a0270ae41d362fa95e4e9b3eea27bbbad3164c  geometry-tests.log
