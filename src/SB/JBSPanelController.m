@@ -9,6 +9,19 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
 }
 
 @interface JBSPanelController () <UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate, UISearchBarDelegate>
+- (void)buildUI;
+- (UIButton *)pillButton:(NSString *)title symbol:(NSString *)sym
+                    tint:(UIColor *)tint bg:(UIColor *)bg border:(UIColor *)border;
+- (void)layoutPillsForWidth:(CGFloat)W;
+- (void)reloadData;
+- (void)backgroundTapped:(UITapGestureRecognizer *)g;
+- (void)cardTapped:(JBSModeCard *)card;
+- (void)setMode:(JBSMode)mode animated:(BOOL)animated;
+- (void)toggleSearch;
+- (void)endSession;
+- (void)dismissSelf;
+- (void)handlePan:(UIPanGestureRecognizer *)g;
+- (void)setSheetPresented:(BOOL)presented completion:(void (^)(void))completion;
 @end
 
 @implementation JBSPanelController {
@@ -46,12 +59,14 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
 #pragma mark - UI
 
 - (void)buildUI {
-    UITapGestureRecognizer *bg = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(backgroundTapped:)];
+    UITapGestureRecognizer *bg = [[UITapGestureRecognizer alloc] initWithTarget:self
+                                                                        action:@selector(backgroundTapped:)];
     bg.delegate = self;
     [self.view addGestureRecognizer:bg];
 
-    CGFloat W = [UIScreen mainScreen].bounds.size.width;
-    CGFloat H = [UIScreen mainScreen].bounds.size.height;
+    CGRect screen = [UIScreen mainScreen].bounds;
+    CGFloat W = screen.size.width;
+    CGFloat H = screen.size.height;
     CGFloat sheetH = H * 0.62;
 
     _sheet = [UIView new];
@@ -64,10 +79,6 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     _sheetY = H - sheetH;
     [self.view addSubview:_sheet];
 
-    UITapGestureRecognizer *sheetTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:nil];
-    sheetTap.delegate = self;
-    [_sheet addGestureRecognizer:sheetTap];
-
     /* 顶部把手 */
     _grabber = [UIView new];
     _grabber.frame = CGRectMake((W - 60) / 2, 0, 60, 22);
@@ -79,7 +90,8 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     knob.frame = CGRectMake(10, 8, 40, 5);
     [_grabber addSubview:knob];
 
-    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self
+                                                                         action:@selector(handlePan:)];
     pan.delegate = self;
     [_grabber addGestureRecognizer:pan];
 
@@ -91,9 +103,12 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     _titleLabel.frame = CGRectMake(22, 34, 220, 40);
     [_sheet addSubview:_titleLabel];
 
-    _searchBtn  = [self pillButton:@"搜索" symbol:@"magnifyingglass" tint:JC(0x2F80ED, 1) bg:JC(0xFFFFFF, 1) border:JC(0xE6E8EC, 1)];
-    _endBtn     = [self pillButton:@"结束" symbol:@"power" tint:JC(0xE8483F, 1) bg:JC(0xFFFFFF, 1) border:JC(0xF0D6D3, 1)];
-    _closeBtn   = [self pillButton:@"关闭" symbol:@"xmark" tint:JC(0x6B7280, 1) bg:JC(0xFFFFFF, 1) border:JC(0xE6E8EC, 1)];
+    _searchBtn = [self pillButton:@"搜索" symbol:@"magnifyingglass" tint:JC(0x2F80ED, 1)
+                               bg:JC(0xFFFFFF, 1) border:JC(0xE6E8EC, 1)];
+    _endBtn    = [self pillButton:@"结束" symbol:@"power" tint:JC(0xE8483F, 1)
+                               bg:JC(0xFFFFFF, 1) border:JC(0xF0D6D3, 1)];
+    _closeBtn  = [self pillButton:@"关闭" symbol:@"xmark" tint:JC(0x6B7280, 1)
+                               bg:JC(0xFFFFFF, 1) border:JC(0xE6E8EC, 1)];
     [_searchBtn addTarget:self action:@selector(toggleSearch) forControlEvents:UIControlEventTouchUpInside];
     [_endBtn addTarget:self action:@selector(endSession) forControlEvents:UIControlEventTouchUpInside];
     [_closeBtn addTarget:self action:@selector(dismissSelf) forControlEvents:UIControlEventTouchUpInside];
@@ -185,7 +200,9 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
                     tint:(UIColor *)tint bg:(UIColor *)bg border:(UIColor *)border {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:title forState:UIControlStateNormal];
-    [b setImage:[UIImage systemImageNamed:sym] forState:UIControlStateNormal];
+    if (@available(iOS 13.0, *)) {
+        [b setImage:[UIImage systemImageNamed:sym] forState:UIControlStateNormal];
+    }
     [b setTitleColor:tint forState:UIControlStateNormal];
     b.tintColor = tint;
     b.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
@@ -240,6 +257,7 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     static NSString *cid = @"JBSAppCell";
     JBSAppCell *cell = [tv dequeueReusableCellWithIdentifier:cid];
     if (!cell) cell = [[JBSAppCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:cid];
+    if (ip.row >= (NSInteger)_items.count) return cell;
     JBSAppItem *item = _items[ip.row];
     BOOL fav = [_favorites containsObject:item.bundleID];
     [cell configure:item favorite:fav];
@@ -372,7 +390,8 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     }
     [UIView animateWithDuration:0.42 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0.2
                         options:UIViewAnimationOptionBeginFromCurrentState animations:^{
-        self->_sheet.frame = CGRectMake(0, presented ? H - h : H, self->_sheet.frame.size.width, h);
+        self->_sheet.frame = CGRectMake(0, presented ? H - h : H,
+                                        self->_sheet.frame.size.width, h);
     } completion:^(BOOL finished) {
         if (!presented) {
             [self.view removeFromSuperview];
