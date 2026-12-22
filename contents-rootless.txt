@@ -1,0 +1,8 @@
+drwxr-xr-x root/wheel        0 2026-12-22 14:07 .
+drwxr-xr-x root/wheel        0 2026-12-22 14:07 var
+drwxr-xr-x root/wheel        0 2026-12-22 14:07 var/jb
+drwxr-xr-x root/wheel        0 2026-12-22 14:07 var/jb/Library
+drwxr-xr-x root/wheel        0 2026-12-22 14:07 var/jb/Library/MobileSubstrate
+drwxr-xr-x root/wheel        0 2026-12-22 14:07 var/jb/Library/MobileSubstrate/DynamicLibraries
+-rwxr-xr-x root/wheel   309488 2026-12-22 14:07 var/jb/Library/MobileSubstrate/DynamicLibraries/JiboSplit.dylib
+-rw-r--r-- root/wheel       67 2026-12-22 14:07 var/jb/Library/MobileSubstrate/DynamicLibraries/JiboSplit.plist
