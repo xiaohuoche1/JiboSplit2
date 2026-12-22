@@ -13,6 +13,7 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
 - (UIButton *)pillButton:(NSString *)title symbol:(NSString *)sym
                     tint:(UIColor *)tint bg:(UIColor *)bg border:(UIColor *)border;
 - (void)layoutPillsForWidth:(CGFloat)W;
+- (void)layoutSheetForSize:(CGSize)size;
 - (void)reloadData;
 - (void)backgroundTapped:(UITapGestureRecognizer *)g;
 - (void)cardTapped:(JBSModeCard *)card;
@@ -46,6 +47,7 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     NSArray<NSString *> *_favorites;
     BOOL _showingSearch;
     CGFloat _sheetY;
+    CGFloat _sheetH;
 }
 
 - (void)viewDidLoad {
@@ -64,24 +66,16 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     bg.delegate = self;
     [self.view addGestureRecognizer:bg];
 
-    CGRect screen = [UIScreen mainScreen].bounds;
-    CGFloat W = screen.size.width;
-    CGFloat H = screen.size.height;
-    CGFloat sheetH = H * 0.62;
-
     _sheet = [UIView new];
     _sheet.backgroundColor = JC(0xFBFBFC, 1);
     _sheet.layer.cornerRadius = 34;
     _sheet.layer.cornerCurve = kCACornerCurveContinuous;
     _sheet.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
     _sheet.clipsToBounds = YES;
-    _sheet.frame = CGRectMake(0, H, W, sheetH);
-    _sheetY = H - sheetH;
     [self.view addSubview:_sheet];
 
     /* 顶部把手 */
     _grabber = [UIView new];
-    _grabber.frame = CGRectMake((W - 60) / 2, 0, 60, 22);
     [_sheet addSubview:_grabber];
 
     UIView *knob = [UIView new];
@@ -98,9 +92,8 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     /* 标题 */
     _titleLabel = [UILabel new];
     _titleLabel.text = @"季伯分屏";
-    _titleLabel.font = [UIFont systemFontOfSize:30 weight:UIFontWeightHeavy];
+    _titleLabel.font = [UIFont systemFontOfSize:29 weight:UIFontWeightHeavy];
     _titleLabel.textColor = UIColor.blackColor;
-    _titleLabel.frame = CGRectMake(22, 34, 220, 40);
     [_sheet addSubview:_titleLabel];
 
     _searchBtn = [self pillButton:@"搜索" symbol:@"magnifyingglass" tint:JC(0x2F80ED, 1)
@@ -119,27 +112,17 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     /* 副标题 */
     _hintLabel = [UILabel new];
     _hintLabel.text = @"选一个应用，以小窗浮在桌面上";
-    _hintLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
+    _hintLabel.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightRegular];
     _hintLabel.textColor = JC(0x8A8F98, 1);
-    _hintLabel.frame = CGRectMake(22, 76, W - 44, 20);
     [_sheet addSubview:_hintLabel];
 
     /* 三张模式卡 */
-    CGFloat cardY = 108;
-    CGFloat cardH = 148;
-    CGFloat gap = 12;
-    CGFloat side = 20;
-    CGFloat cardW = (W - side * 2 - gap * 2) / 3;
-
     _cardSplit = [[JBSModeCard alloc] initWithMode:JBSModeSplit glyph:@"rectangle.split.2x1"
                                              title:@"上下分屏" sub:@"两边对照"];
     _cardFloat = [[JBSModeCard alloc] initWithMode:JBSModeFloat glyph:@"rectangle.on.rectangle.angled"
                                              title:@"悬浮小窗" sub:@"随手打开"];
     _cardFull  = [[JBSModeCard alloc] initWithMode:JBSModeFull glyph:@"arrow.up.left.and.arrow.down.right"
                                              title:@"全屏打开" sub:@"整个屏幕"];
-    _cardSplit.frame = CGRectMake(side, cardY, cardW, cardH);
-    _cardFloat.frame = CGRectMake(side + cardW + gap, cardY, cardW, cardH);
-    _cardFull.frame  = CGRectMake(side + (cardW + gap) * 2, cardY, cardW, cardH);
     for (JBSModeCard *c in @[_cardSplit, _cardFloat, _cardFull]) {
         [c addTarget:self action:@selector(cardTapped:) forControlEvents:UIControlEventTouchUpInside];
         [_sheet addSubview:c];
@@ -147,7 +130,6 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
 
     /* 分段控件 */
     _segment = [JBSSegmentBar new];
-    _segment.frame = CGRectMake(20, CGRectGetMaxY(_cardSplit.frame) + 18, W - 40, 40);
     [_segment setTitles:@[@"常用", @"工作", @"生活", @"全部"]];
     __weak typeof(self) weakSelf = self;
     _segment.onChange = ^(NSInteger idx) {
@@ -159,41 +141,40 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     [_sheet addSubview:_segment];
 
     /* 列表 */
-    CGFloat tableY = CGRectGetMaxY(_segment.frame) + 10;
-    CGFloat footerH = 34;
-    _table = [[UITableView alloc] initWithFrame:CGRectMake(0, tableY, W, sheetH - tableY - footerH)
-                                          style:UITableViewStylePlain];
+    _table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _table.backgroundColor = UIColor.clearColor;
     _table.separatorStyle = UITableViewCellSeparatorStyleNone;
     _table.dataSource = self;
     _table.delegate = self;
-    _table.rowHeight = 76;
-    _table.contentInset = UIEdgeInsetsMake(0, 0, 12, 0);
+    _table.rowHeight = 72;
+    _table.contentInset = UIEdgeInsetsMake(0, 0, 10, 0);
+    _table.showsVerticalScrollIndicator = YES;
+    _table.indicatorStyle = UIScrollViewIndicatorStyleBlack;
     [_sheet addSubview:_table];
 
     /* 底部提示 */
     _footer = [UILabel new];
-    _footer.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+    _footer.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightRegular];
     _footer.textColor = JC(0xB0B4BC, 1);
     _footer.textAlignment = NSTextAlignmentCenter;
-    _footer.frame = CGRectMake(0, sheetH - footerH, W, footerH);
     [_sheet addSubview:_footer];
 
     /* 搜索条（默认隐藏） */
     _searchBarWrap = [UIView new];
-    _searchBarWrap.frame = CGRectMake(20, 62, W - 40, 44);
     _searchBarWrap.backgroundColor = JC(0xF1F2F4, 1);
     _searchBarWrap.layer.cornerRadius = 14;
+    _searchBarWrap.layer.cornerCurve = kCACornerCurveContinuous;
     _searchBarWrap.hidden = YES;
     [_sheet addSubview:_searchBarWrap];
 
-    _searchBar = [[UISearchBar alloc] initWithFrame:CGRectMake(4, 0, W - 48, 44)];
+    _searchBar = [[UISearchBar alloc] initWithFrame:CGRectZero];
     _searchBar.searchBarStyle = UISearchBarStyleMinimal;
     _searchBar.placeholder = @"搜索应用名称";
     _searchBar.delegate = self;
     [_searchBarWrap addSubview:_searchBar];
 
     _category = JBSAppCategoryCommon;
+    _sheetH = 0;
 }
 
 - (UIButton *)pillButton:(NSString *)title symbol:(NSString *)sym
@@ -205,34 +186,76 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     }
     [b setTitleColor:tint forState:UIControlStateNormal];
     b.tintColor = tint;
-    b.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    b.titleLabel.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightSemibold];
     b.backgroundColor = bg;
-    b.layer.cornerRadius = 20;
+    b.layer.cornerRadius = 19;
     b.layer.cornerCurve = kCACornerCurveContinuous;
     b.layer.borderWidth = 1;
     b.layer.borderColor = border.CGColor;
-    b.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
-    b.titleEdgeInsets = UIEdgeInsetsMake(0, 4, 0, -4);
-    b.imageEdgeInsets = UIEdgeInsetsMake(0, -4, 0, 4);
+    b.contentEdgeInsets = UIEdgeInsetsMake(5, 11, 5, 11);
+    b.titleEdgeInsets = UIEdgeInsetsMake(0, 3, 0, -3);
+    b.imageEdgeInsets = UIEdgeInsetsMake(0, -3, 0, 3);
     return b;
 }
 
 - (void)layoutPillsForWidth:(CGFloat)W {
-    CGFloat h = 40, y = 34;
+    CGFloat h = 38, y = 30;
     CGFloat x = W - 20;
     for (UIButton *b in @[_closeBtn, _endBtn, _searchBtn]) {
         CGSize s = [b sizeThatFits:CGSizeMake(999, h)];
-        s.width = MAX(s.width, 84);
+        s.width = MAX(s.width, 78);
         x -= s.width;
         b.frame = CGRectMake(x, y, s.width, h);
         x -= 8;
     }
 }
 
+/* 全部分区按实际 view 尺寸排版，旋转/分屏时也能算对 */
+- (void)layoutSheetForSize:(CGSize)size {
+    CGFloat W = size.width;
+    CGFloat H = size.height;
+    if (W <= 0 || H <= 0) return;
+
+    CGFloat sheetH = round(H * 0.72);
+    if (sheetH > H - 90) sheetH = H - 90;
+    _sheetH = sheetH;
+    _sheetY = H - sheetH;
+    _sheet.frame = CGRectMake(0, _sheetY, W, sheetH);
+
+    _grabber.frame = CGRectMake((W - 60) / 2, 0, 60, 22);
+    [_grabber.subviews.firstObject setFrame:CGRectMake(10, 8, 40, 5)];
+
+    _titleLabel.frame = CGRectMake(22, 26, 240, 38);
+    [self layoutPillsForWidth:W];
+
+    _hintLabel.frame = CGRectMake(22, 66, W - 44, 20);
+
+    CGFloat cardY = 96;
+    CGFloat cardH = 116;
+    CGFloat gap = 11;
+    CGFloat side = 20;
+    CGFloat cardW = (W - side * 2 - gap * 2) / 3;
+    _cardSplit.frame = CGRectMake(side, cardY, cardW, cardH);
+    _cardFloat.frame = CGRectMake(side + cardW + gap, cardY, cardW, cardH);
+    _cardFull.frame  = CGRectMake(side + (cardW + gap) * 2, cardY, cardW, cardH);
+
+    CGFloat segY = cardY + cardH + 16;
+    _segment.frame = CGRectMake(20, segY, W - 40, 38);
+
+    CGFloat footerH = 30;
+    CGFloat tableY = segY + 38 + 8;
+    CGFloat tableH = sheetH - tableY - footerH;
+    if (tableH < 60) tableH = 60;
+    _table.frame = CGRectMake(0, tableY, W, tableH);
+    _footer.frame = CGRectMake(0, sheetH - footerH, W, footerH);
+
+    _searchBarWrap.frame = CGRectMake(20, 62, W - 40, 40);
+    _searchBar.frame = CGRectMake(4, 0, W - 48, 40);
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    [self layoutPillsForWidth:self.view.bounds.size.width];
-    _sheetY = self.view.bounds.size.height - _sheet.frame.size.height;
+    [self layoutSheetForSize:self.view.bounds.size];
 }
 
 #pragma mark - 数据
@@ -303,10 +326,10 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
 
     if (animated) {
         for (JBSModeCard *c in @[_cardSplit, _cardFloat, _cardFull]) {
-            [UIView animateWithDuration:0.18 animations:^{
+            [UIView animateWithDuration:0.16 animations:^{
                 c.transform = CGAffineTransformMakeScale(0.97, 0.97);
             } completion:^(BOOL f) {
-                [UIView animateWithDuration:0.22 animations:^{ c.transform = CGAffineTransformIdentity; }];
+                [UIView animateWithDuration:0.2 animations:^{ c.transform = CGAffineTransformIdentity; }];
             }];
         }
     }
@@ -317,7 +340,6 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     _searchBarWrap.hidden = !_showingSearch;
     _titleLabel.hidden = _showingSearch;
     _hintLabel.hidden = _showingSearch;
-    _searchBtn.hidden = _showingSearch;
     if (_showingSearch) {
         [_searchBar becomeFirstResponder];
     } else {
@@ -353,7 +375,7 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
             [UIView animateWithDuration:0.3 delay:0 usingSpringWithDamping:0.86 initialSpringVelocity:0.3
                                 options:0 animations:^{
                 self->_sheet.frame = CGRectMake(0, self->_sheetY, self->_sheet.frame.size.width,
-                                                self->_sheet.frame.size.height);
+                                                self->_sheetH);
             } completion:nil];
         }
     }
@@ -379,19 +401,21 @@ static UIColor *JC(NSUInteger hex, CGFloat a) {
     [host addChildViewController:self];
     [host.view addSubview:self.view];
     [self didMoveToParentViewController:host];
+    [self layoutSheetForSize:self.view.bounds.size];
     [self setSheetPresented:YES completion:nil];
 }
 
 - (void)setSheetPresented:(BOOL)presented completion:(void (^)(void))completion {
     CGFloat H = self.view.bounds.size.height;
-    CGFloat h = _sheet.frame.size.height;
+    if (_sheetH <= 0) [self layoutSheetForSize:self.view.bounds.size];
+    CGFloat h = _sheetH;
     if (presented) {
-        _sheet.frame = CGRectMake(0, H, _sheet.frame.size.width, h);
+        _sheet.frame = CGRectMake(0, H, self.view.bounds.size.width, h);
     }
     [UIView animateWithDuration:0.42 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0.2
                         options:UIViewAnimationOptionBeginFromCurrentState animations:^{
         self->_sheet.frame = CGRectMake(0, presented ? H - h : H,
-                                        self->_sheet.frame.size.width, h);
+                                        self.view.bounds.size.width, h);
     } completion:^(BOOL finished) {
         if (!presented) {
             [self.view removeFromSuperview];
