@@ -25,28 +25,40 @@ static void JBSBootSpringBoard(void) {
     }];
 }
 
-static void JBSBoot(void) {
-    if (JBSIsSpringBoard()) {
-        JBSBootSpringBoard();
-        return;
-    }
+/* 非 SpringBoard 进程的快速判定：只在「本次会话的目标 App」里做事。
+   其余进程立刻返回，不建目录、不写日志、不开 runloop 回调。 */
+static BOOL JBSIsSessionTargetProcess(void) {
+    NSString *bid = [[NSBundle mainBundle] bundleIdentifier];
+    if (bid.length == 0) return NO;
     JBSMode mode = JBSModeFull;
     JBSRect r = {0, 0, 0, 0};
-    NSString *bid = [[NSBundle mainBundle] bundleIdentifier];
-    if (JBSSessionLookup(bid, &mode, &r)) {
-        JBSLOG(@"=== App 侧启动 %@ ===", bid);
-        JBSStartAppSide();
-    }
+    return JBSSessionLookup(bid, &mode, &r);
 }
 
 __attribute__((constructor))
 static void JiboSplitInit(void) {
     @autoreleasepool {
+        if (!JBSIsSpringBoard()) {
+            /* 先做无副作用的会话查询，未命中就直接退出，零开销 */
+            if (!JBSIsSessionTargetProcess()) return;
+        }
+
         JBSLogInit();
         JBSLOG(@"JiboSplit 载入 pid=%d bid=%@", getpid(),
                [[NSBundle mainBundle] bundleIdentifier] ?: @"?");
+
         dispatch_async(dispatch_get_main_queue(), ^{
-            JBSBoot();
+            if (JBSIsSpringBoard()) {
+                JBSBootSpringBoard();
+                return;
+            }
+            JBSMode mode = JBSModeFull;
+            JBSRect r = {0, 0, 0, 0};
+            NSString *bid = [[NSBundle mainBundle] bundleIdentifier];
+            if (JBSSessionLookup(bid, &mode, &r)) {
+                JBSLOG(@"=== App 侧启动 %@ ===", bid);
+                JBSStartAppSide();
+            }
         });
     }
 }
