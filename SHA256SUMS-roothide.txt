@@ -1,0 +1,2 @@
+86444edc2c5a8deea370be3a9c8121762c7d9028ce137f29a14321e9720ae76f  build-roothide.log
+85daf554f98d699c4b08fba9e8a0270ae41d362fa95e4e9b3eea27bbbad3164c  geometry-tests.log
