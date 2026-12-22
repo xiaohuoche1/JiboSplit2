@@ -1,0 +1,6 @@
+drwxr-xr-x root/wheel        0 2026-12-22 11:07 .
+drwxr-xr-x root/wheel        0 2026-12-22 11:07 Library
+drwxr-xr-x root/wheel        0 2026-12-22 11:07 Library/MobileSubstrate
+drwxr-xr-x root/wheel        0 2026-12-22 11:07 Library/MobileSubstrate/DynamicLibraries
+-rwxr-xr-x root/wheel   309488 2026-12-22 11:07 Library/MobileSubstrate/DynamicLibraries/JiboSplit.dylib
+-rw-r--r-- root/wheel       67 2026-12-22 11:07 Library/MobileSubstrate/DynamicLibraries/JiboSplit.plist
