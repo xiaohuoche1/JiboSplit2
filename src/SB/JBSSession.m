@@ -7,6 +7,11 @@
 @property (nonatomic, readwrite, assign) BOOL active;
 @property (nonatomic, assign) JBSRect activeRect;
 @property (nonatomic, assign) JBSMode activeMode;
+- (void)restoreFromDisk;
+- (CGRect)screenBounds;
+- (JBSRect)safeBounds;
+- (JBSRect)rectForMode:(JBSMode)mode;
+- (BOOL)openApplication:(NSString *)bundleID;
 @end
 
 @implementation JBSSession
@@ -54,7 +59,6 @@
     return s;
 }
 
-/* 计算目标窗口矩形 */
 - (JBSRect)rectForMode:(JBSMode)mode {
     JBSRect s = [self safeBounds];
 
