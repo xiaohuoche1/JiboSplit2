@@ -33,17 +33,15 @@ static NSArray<NSString *> *JBSLifePrefixes(void) {
         }
         id ws = ((id (*)(id, SEL))objc_msgSend)((id)LSWorkspace, sel_registerName("defaultWorkspace"));
         NSArray *all = ((id (*)(id, SEL))objc_msgSend)(ws, sel_registerName("allInstalledApplications"));
+        NSArray *keepApple = @[@"com.apple.mobilesafari", @"com.apple.MobileSMS",
+                               @"com.apple.mobilemail", @"com.apple.Maps",
+                               @"com.apple.mobilenotes", @"com.apple.calculator",
+                               @"com.apple.Photos", @"com.apple.camera"];
         for (id proxy in all) {
             NSString *bid = ((id (*)(id, SEL))objc_msgSend)(proxy, sel_registerName("applicationIdentifier"));
             if (bid.length == 0) continue;
-            if ([bid hasPrefix:@"com.apple."]) {
-                /* 系统 App 只留几个常用的 */
-                NSArray *keep = @[@"com.apple.mobilesafari", @"com.apple.MobileSMS",
-                                  @"com.apple.mobilemail", @"com.apple.Maps",
-                                  @"com.apple.mobilenotes", @"com.apple.calculator",
-                                  @"com.apple.Photos", @"com.apple.camera"];
-                if (![keep containsObject:bid]) continue;
-            }
+            if ([bid hasPrefix:@"com.apple."] && ![keepApple containsObject:bid]) continue;
+
             NSString *name = ((id (*)(id, SEL))objc_msgSend)(proxy, sel_registerName("localizedName"));
             if (name.length == 0) name = bid;
 
@@ -71,7 +69,7 @@ static NSArray<NSString *> *JBSLifePrefixes(void) {
 
     if (cat == JBSAppCategoryAll) return all;
     if (cat == JBSAppCategoryCommon) {
-        /* 常用 = 收藏在前，其余按最近使用 */
+        /* 常用 = 收藏在前，其次最近使用，再其次补满 */
         NSMutableArray *out = [NSMutableArray array];
         for (NSString *bid in favs) {
             for (JBSAppItem *it in all) if ([it.bundleID isEqualToString:bid]) { [out addObject:it]; break; }
@@ -79,7 +77,7 @@ static NSArray<NSString *> *JBSLifePrefixes(void) {
         NSArray *recents = JBSPrefArray(kJBSRecents);
         for (NSString *bid in recents) {
             BOOL dup = NO;
-            for (JBSAppItem *it in out) if ([it.bundleID isEqualToString:bid]) { dup = YES; break; }
+            for (JBSAppItem *o in out) if ([o.bundleID isEqualToString:bid]) { dup = YES; break; }
             if (dup) continue;
             for (JBSAppItem *it in all) if ([it.bundleID isEqualToString:bid]) { [out addObject:it]; break; }
         }
@@ -136,7 +134,10 @@ static NSArray<NSString *> *JBSLifePrefixes(void) {
         NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:
                               [path stringByAppendingPathComponent:@"Info.plist"]];
         NSArray *icons = info[@"CFBundleIcons"][@"CFBundlePrimaryIcon"][@"CFBundleIconFiles"];
-        if (!icons) icons = @[info[@"CFBundleIconFile"] ?: @""];
+        if (!icons) {
+            NSString *single = info[@"CFBundleIconFile"];
+            icons = single ? @[single] : @[];
+        }
         for (NSString *n in [icons reverseObjectEnumerator]) {
             NSString *f = [n hasSuffix:@".png"] ? n : [n stringByAppendingString:@"@3x.png"];
             img = [UIImage imageWithContentsOfFile:[path stringByAppendingPathComponent:f]];
@@ -153,23 +154,27 @@ static NSArray<NSString *> *JBSLifePrefixes(void) {
 
 + (void)setFavorite:(NSString *)bid on:(BOOL)on {
     if (bid.length == 0) return;
-    NSMutableArray *arr = [[self favoriteBundleIDs] mutableCopy] ?: [NSMutableArray array];
+    NSArray *existing = [self favoriteBundleIDs];
+    NSMutableArray *arr = [NSMutableArray array];
+    if (existing) [arr addObjectsFromArray:existing];
     BOOL has = [arr containsObject:bid];
     if (on && !has) [arr insertObject:bid atIndex:0];
     if (!on && has) [arr removeObject:bid];
-    NSLog(@"[JBS] fav now %@", arr);
-    CFStringRef key = kJBSFavorites;
-    JBSPrefSet(key, (__bridge CFPropertyListRef)[arr copy]);
+    JBSPrefSet(kJBSFavorites, (__bridge CFPropertyListRef)[arr copy]);
 }
 
 + (void)noteRecent:(NSString *)bid {
     if (bid.length == 0) return;
-    NSMutableArray *arr = [[JBSPrefArray(kJBSRecents) mutableCopy] ?: [NSMutableArray array] mutableCopy];
+    NSMutableArray *arr = [NSMutableArray array];
+    NSArray *existing = JBSPrefArray(kJBSRecents);
+    if (existing) [arr addObjectsFromArray:existing];
     [arr removeObject:bid];
     [arr insertObject:bid atIndex:0];
-    if (arr.count > 8) arr = [[arr subarrayWithRange:NSMakeRange(0, 8)] mutableCopy];
-    CFStringRef key = kJBSRecents;
-    JBSPrefSet(key, (__bridge CFPropertyListRef)[arr copy]);
+    if (arr.count > 8) {
+        NSArray *trimmed = [arr subarrayWithRange:NSMakeRange(0, 8)];
+        arr = [NSMutableArray arrayWithArray:trimmed];
+    }
+    JBSPrefSet(kJBSRecents, (__bridge CFPropertyListRef)[arr copy]);
 }
 
 @end
